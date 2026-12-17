@@ -1,6 +1,7 @@
 import os
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 import streamlit as st
@@ -78,6 +79,21 @@ def explain_error(error):
     return str(error)
 
 
+@st.cache_data(ttl=300, max_entries=100)
+def load_poster(path):
+    if not isinstance(path, str) or not path.startswith("/") or path.count("/") != 1:
+        return None
+    # Браузер получает постер от Streamlit. Токен для CDN не нужен.
+    try:
+        response = requests.get(POSTER_BASE + "/" + quote(path[1:], safe=""), timeout=5)
+        response.raise_for_status()
+    except requests.RequestException:
+        return None
+    if response.headers.get("Content-Type", "").lower().startswith("image/"):
+        return response.content or None
+    return None
+
+
 def main():
     st.set_page_config(page_title="Лента времени", page_icon="📽️", layout="wide")
     st.caption("КИНОКЛУБ    /    ПРОГРАММА ВЕЧЕРА")
@@ -107,10 +123,11 @@ def main():
             st.divider()
             stamp, picture, info = st.columns([1, 1, 3])
             stamp.header(str(year(movie) or "—"))
-            if movie.get("poster_path"):
-                picture.image(POSTER_BASE + movie["poster_path"])
+            poster = load_poster(movie.get("poster_path"))
+            if poster:
+                picture.image(poster)
             else:
-                picture.caption("Постер отсутствует")
+                picture.caption("Постер недоступен" if movie.get("poster_path") else "Постер отсутствует")
             info.subheader(movie.get("title") or "Без названия")
             score = movie.get("vote_average")
             info.caption(f"Рейтинг {score:.1f} / 10" if isinstance(score, (int, float)) else "Без оценки")
